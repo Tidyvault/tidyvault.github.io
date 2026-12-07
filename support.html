@@ -61,8 +61,24 @@
       padding: 11px 20px; border-radius: 999px; text-decoration: none;
       font-weight: 650; font-size: 0.92rem;
     }
-    .btn-primary { background: linear-gradient(90deg, var(--coral), var(--violet)); color: #fff; }
-    .btn-secondary { background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border); }
+    .btn-primary { background: linear-gradient(90deg, var(--coral), var(--violet)); color: #fff; border: none; cursor: pointer; }
+    .btn-secondary { background: rgba(255, 255, 255, 0.08); color: #fff; border: 1px solid var(--border); cursor: pointer; }
+    .form-grid { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      padding: 8px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 600;
+      background: rgba(255, 255, 255, 0.07); color: #E5E7EB; border: 1px solid var(--border); cursor: pointer;
+    }
+    .pill.active { background: linear-gradient(90deg, var(--coral), var(--violet)); color: #fff; border-color: rgba(255,255,255,0.3); }
+    textarea {
+      width: 100%; min-height: 110px; border-radius: 16px; padding: 14px;
+      background: rgba(9, 10, 13, 0.65); border: 1px solid var(--border);
+      color: #fff; font-family: inherit; font-size: 0.95rem; resize: vertical; outline: none;
+    }
+    textarea:focus { border-color: var(--violet); }
+    .status-msg { font-size: 0.9rem; font-weight: 600; margin-top: 6px; display: none; }
+    .status-ok { color: var(--emerald); display: block; }
+    .status-err { color: var(--coral); display: block; }
     .faq-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 14px; }
     details {
       background: var(--card); border: 1px solid var(--border);
@@ -94,12 +110,21 @@
     <p class="lead">Need help, have feedback, or want to request a feature? We're happy to help.</p>
 
     <div class="contact-card">
-      <h2>Contact Developer Support</h2>
-      <p>Send us an email anytime and we typically reply within 24–48 hours.</p>
-      <div class="btn-row">
-        <a class="btn btn-primary" href="mailto:wenhao_gong@hotmail.com?subject=TidyVault%20iOS%20Support">✉️ Email Support</a>
-        <a class="btn btn-secondary" id="ghIssueBtn" href="mailto:wenhao_gong@hotmail.com?subject=TidyVault%20Bug%20Report">🐞 Report an Issue</a>
-      </div>
+      <h2>Send Feedback or Report an Issue</h2>
+      <p>Share a bug report, feature request, or question directly with the designer — no account or login required.</p>
+      <form id="supportForm" class="form-grid">
+        <div class="pill-row" id="catRow">
+          <button type="button" class="pill active" data-cat="feature">✨ Feature Request</button>
+          <button type="button" class="pill" data-cat="bug">🐞 Bug Report</button>
+          <button type="button" class="pill" data-cat="ux">🎨 UX / Support Question</button>
+        </div>
+        <input type="text" name="website" style="display:none" tabindex="-1" autocomplete="off" />
+        <textarea id="msgInput" placeholder="Tell us how we can help or what would make TidyVault better..." required minlength="3" maxlength="4000"></textarea>
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary" id="submitBtn">✈️ Send to TidyVault Team</button>
+        </div>
+        <div id="formStatus" class="status-msg"></div>
+      </form>
     </div>
 
     <h2 class="faq-title">Frequently Asked Questions</h2>
@@ -145,16 +170,66 @@
   </div>
 
   <script>
-    // Automatically point "Report an Issue" to GitHub Issues on *.github.io
     (function () {
-      var host = window.location.hostname || "";
-      var pathParts = window.location.pathname.split("/").filter(Boolean);
-      if (host.endsWith(".github.io")) {
-        var user = host.replace(".github.io", "");
-        var firstSeg = pathParts[0] || "";
-        var repo = (!firstSeg || firstSeg.endsWith(".html")) ? (user + ".github.io") : firstSeg;
-        document.getElementById("ghIssueBtn").href = "https://github.com/" + user + "/" + repo + "/issues/new";
-      }
+      var endpoint = "https://tidyvault-feedback.wenhao-gong.workers.dev/";
+      var selectedCat = "feature";
+      var pills = document.querySelectorAll("#catRow .pill");
+      pills.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          pills.forEach(function (b) { b.classList.remove("active"); });
+          btn.classList.add("active");
+          selectedCat = btn.getAttribute("data-cat") || "feature";
+        });
+      });
+
+      var form = document.getElementById("supportForm");
+      var msgInput = document.getElementById("msgInput");
+      var submitBtn = document.getElementById("submitBtn");
+      var statusEl = document.getElementById("formStatus");
+
+      form.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var message = (msgInput.value || "").trim();
+        if (message.length < 3) {
+          statusEl.className = "status-msg status-err";
+          statusEl.textContent = "Please write a few words first.";
+          return;
+        }
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Sending...";
+        statusEl.className = "status-msg";
+
+        fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            category: selectedCat,
+            topics: [],
+            message: message,
+            context: "Submitted via Support Web Page",
+            source: "support-web"
+          })
+        })
+          .then(function (r) { return r.json().then(function (d) { return { ok: r.ok && d.ok !== false }; }); })
+          .then(function (res) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "✈️ Send to TidyVault Team";
+            if (res.ok) {
+              msgInput.value = "";
+              statusEl.className = "status-msg status-ok";
+              statusEl.textContent = "✓ Sent! Thank you — your note went straight to the TidyVault issue board.";
+            } else {
+              statusEl.className = "status-msg status-err";
+              statusEl.textContent = "Couldn't send right now — please try again in a moment.";
+            }
+          })
+          .catch(function () {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "✈️ Send to TidyVault Team";
+            statusEl.className = "status-msg status-err";
+            statusEl.textContent = "Network error — please check your connection and try again.";
+          });
+      });
     })();
   </script>
 </body>
